@@ -847,11 +847,11 @@ fetchSheetData('01_Matricula').then(data => {
         { key: '18', label: '18 años', shortLabel: '18' },
         { key: '19', label: '19 años', shortLabel: '19' },
         { key: '20', label: '20 años', shortLabel: '20' },
-        { key: '21plus_media', label: '21 o más', shortLabel: '21+' }
+        { key: '21plus_media', label: '21 años o más', shortLabel: '21+' }
     ];
 
     const RANGOS_EDAD_SUPERIOR = [
-        { key: 'lt18', label: 'menos de 18', shortLabel: '< 18' },
+        { key: 'lt18', label: 'Menos de 18 años', shortLabel: '< 18' },
         { key: '18', label: '18 años', shortLabel: '18' },
         { key: '19', label: '19 años', shortLabel: '19' },
         { key: '20', label: '20 años', shortLabel: '20' },
@@ -1231,7 +1231,7 @@ fetchSheetData('01_Matricula').then(data => {
         const rangos = grupoModalEdadActivo === 'media' ? RANGOS_EDAD_MEDIA : RANGOS_EDAD_SUPERIOR;
 
         if (theadEdades) {
-            const thEdades = rangos.map(r => `<th class="text-right" title="${escapeHTML(r.label)}" aria-label="${escapeHTML(r.label)}">${escapeHTML(r.shortLabel)}</th>`).join('');
+            const thEdades = rangos.map(r => `<th class="text-right" title="${escapeHTML(r.label)}" aria-label="${escapeHTML(r.label)}"><span class="age-th-range">${escapeHTML(r.shortLabel)}</span><span class="age-th-unit">años</span></th>`).join('');
             setSafeHTML(theadEdades, `<tr><th>NIVEL, CENTRO ACADÉMICO Y CARRERA</th><th class="text-right col-total">TOTAL</th>${thEdades}</tr>`);
         }
 
@@ -1346,7 +1346,26 @@ fetchSheetData('01_Matricula').then(data => {
                 const totalGen = granTotal[g.field] || 0;
                 return `<tr class="row-total-gender ${g.cls}${isLastGender ? ' is-last-gender' : ''}"><td><span class="total-gender-cell"><i class="b6-gender-dot ${g.dotCls}" aria-hidden="true"></i> <span>${g.label}</span></span></td><td class="text-right">${totalGen.toLocaleString('es-MX')}</td>${renderAgeCells(granTotal.edades, g.field)}</tr>`;
             }).join('');
-            setSafeHTML(tfootEdades, `<tr class="row-total-general"><td>TOTAL GENERAL</td><td class="text-right col-total">${granTotal.total.toLocaleString('es-MX')}</td>${renderAgeCells(granTotal.edades)}</tr>${htmlTfootGeneros}`);
+            setSafeHTML(tfootEdades, `<tr class="row-total-general" tabindex="0" role="button" aria-expanded="true" aria-label="Desglosar total general por género"><td><span class="level-header-cell"><span class="center-toggle" aria-hidden="true"></span><span class="level-name-wrap"><span>TOTAL GENERAL</span>${renderGenderSummaryPills(granTotal)}</span></span></td><td class="text-right col-total">${granTotal.total.toLocaleString('es-MX')}</td>${renderAgeCells(granTotal.edades)}</tr>${htmlTfootGeneros}`);
+
+            const rowTotalGeneral = tfootEdades.querySelector('.row-total-general');
+            const toggleTotalGeneral = () => {
+                if (!rowTotalGeneral) return;
+                const nextExpanded = rowTotalGeneral.getAttribute('aria-expanded') !== 'true';
+                rowTotalGeneral.setAttribute('aria-expanded', String(nextExpanded));
+                tfootEdades.querySelectorAll('.row-total-gender').forEach(gRow => {
+                    gRow.classList.toggle('is-collapsed', !nextExpanded);
+                });
+            };
+            if (rowTotalGeneral) {
+                rowTotalGeneral.addEventListener('click', toggleTotalGeneral);
+                rowTotalGeneral.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        toggleTotalGeneral();
+                    }
+                });
+            }
         }
 
         const toggleNivelEdad = row => {
@@ -1437,6 +1456,11 @@ fetchSheetData('01_Matricula').then(data => {
                 row.classList.remove('is-collapsed');
             });
             tbodyEdades.querySelectorAll('.row-center-gender, .row-gender-detail').forEach(row => row.classList.remove('is-collapsed'));
+            if (tfootEdades) {
+                const rowTotalGeneral = tfootEdades.querySelector('.row-total-general');
+                if (rowTotalGeneral) rowTotalGeneral.setAttribute('aria-expanded', 'true');
+                tfootEdades.querySelectorAll('.row-total-gender').forEach(row => row.classList.remove('is-collapsed'));
+            }
         };
         if (collapseAllEdad) collapseAllEdad.onclick = () => {
             tbodyEdades.querySelectorAll('.row-level-expandable, .row-center, .row-career-expandable').forEach(row => {
@@ -1446,6 +1470,11 @@ fetchSheetData('01_Matricula').then(data => {
                 ? '.row-center, .row-center-gender, .row-career, .row-gender-detail'
                 : '.row-center-gender, .row-career, .row-gender-detail';
             tbodyEdades.querySelectorAll(selectorColapsar).forEach(row => row.classList.add('is-collapsed'));
+            if (tfootEdades) {
+                const rowTotalGeneral = tfootEdades.querySelector('.row-total-general');
+                if (rowTotalGeneral) rowTotalGeneral.setAttribute('aria-expanded', 'false');
+                tfootEdades.querySelectorAll('.row-total-gender').forEach(row => row.classList.add('is-collapsed'));
+            }
         };
     };
 

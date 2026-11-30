@@ -842,56 +842,251 @@ fetchSheetData('01_Matricula').then(data => {
         'Doctorado': 'doctorado'
     };
 
-    const RANGOS_EDAD_MEDIA = [
-        { key: 'lt18', label: '17 años o menos', shortLabel: '≤ 17' },
-        { key: '18', label: '18 años', shortLabel: '18' },
-        { key: '19', label: '19 años', shortLabel: '19' },
-        { key: '20', label: '20 años', shortLabel: '20' },
-        { key: '21plus_media', label: '21 años o más', shortLabel: '21+' }
-    ];
+    const parsearRangoEdad = (raw) => {
+        const original = String(raw || '').trim();
+        if (!original) return null;
+        const t = original.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
 
-    const RANGOS_EDAD_SUPERIOR = [
-        { key: 'lt18', label: 'Menos de 18 años', shortLabel: '< 18' },
-        { key: '18', label: '18 años', shortLabel: '18' },
-        { key: '19', label: '19 años', shortLabel: '19' },
-        { key: '20', label: '20 años', shortLabel: '20' },
-        { key: '21', label: '21 años', shortLabel: '21' },
-        { key: '22', label: '22 años', shortLabel: '22' },
-        { key: '23', label: '23 años', shortLabel: '23' },
-        { key: '24', label: '24 años', shortLabel: '24' },
-        { key: '25', label: '25 años', shortLabel: '25' },
-        { key: '26', label: '26 años', shortLabel: '26' },
-        { key: '27', label: '27 años', shortLabel: '27' },
-        { key: '28plus', label: '28 años o más', shortLabel: '28+' }
-    ];
+        // 1. Rangos explícitos tipo "20-24", "20 a 24", "de 20 a 24 años"
+        const matchRange = t.match(/(\d+)\s*(?:-|a|al|hasta)\s*(\d+)/);
+        if (matchRange) {
+            const n1 = parseInt(matchRange[1], 10);
+            const n2 = parseInt(matchRange[2], 10);
+            const min = Math.min(n1, n2);
+            const max = Math.max(n1, n2);
+            return {
+                key: `range_${min}_${max}`,
+                label: `${min} a ${max} años`,
+                shortLabel: `${min}-${max}`,
+                sortVal: min + 0.1,
+                hasUnit: true
+            };
+        }
 
-    const RANGOS_EDAD_ALL_KEYS = [
-        'lt18', '18', '19', '20', '21', '21plus_media', '22', '23', '24', '25', '26', '27', '28plus'
-    ];
+        // 2. Menos de X / < X
+        const matchLt = t.match(/(?:menos\s+de|<)\s*(\d+)/);
+        if (matchLt) {
+            const n = parseInt(matchLt[1], 10);
+            return {
+                key: `lt_${n}`,
+                label: `Menos de ${n} años`,
+                shortLabel: `< ${n}`,
+                sortVal: n - 0.5,
+                hasUnit: true
+            };
+        }
 
-    const normalizarRangoEdad = (raw) => {
-        const t = String(raw || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        if (!t) return null;
-        if (t.includes('17') || t.includes('menos de 18')) return 'lt18';
-        if (t === '21 o mas' || (t.includes('21') && t.includes('mas'))) return '21plus_media';
-        if (t.includes('28')) return '28plus';
-        const match = t.match(/\b(18|19|20|21|22|23|24|25|26|27)\b/);
-        return match ? match[1] : null;
+        // 3. X o menos / <= X / ≤ X
+        const matchLe = t.match(/(?:(?:<=|≤)\s*(\d+)|(\d+)\s*(?:anos\s*)?o\s*menos)/);
+        if (matchLe) {
+            const n = parseInt(matchLe[1] || matchLe[2], 10);
+            return {
+                key: `le_${n}`,
+                label: `${n} años o menos`,
+                shortLabel: `≤ ${n}`,
+                sortVal: n - 0.4,
+                hasUnit: true
+            };
+        }
+
+        // 4. Más de X / > X
+        const matchGt = t.match(/(?:mas\s+de|>)\s*(\d+)/);
+        if (matchGt) {
+            const n = parseInt(matchGt[1], 10);
+            return {
+                key: `gt_${n}`,
+                label: `Más de ${n} años`,
+                shortLabel: `> ${n}`,
+                sortVal: n + 0.6,
+                hasUnit: true
+            };
+        }
+
+        // 5. X o más / X+ / >= X / ≥ X
+        const matchGe = t.match(/(?:(?:>=|≥)\s*(\d+)|(\d+)\s*(?:\+|(?:anos\s*)?o\s*mas))/);
+        if (matchGe) {
+            const n = parseInt(matchGe[1] || matchGe[2], 10);
+            return {
+                key: `ge_${n}`,
+                label: `${n} años o más`,
+                shortLabel: `${n}+`,
+                sortVal: n + 0.5,
+                hasUnit: true
+            };
+        }
+
+        // 6. Edad puntual "18", "18 años"
+        const matchEq = t.match(/\b(\d{1,3})\b/);
+        if (matchEq) {
+            const n = parseInt(matchEq[1], 10);
+            return {
+                key: `eq_${n}`,
+                label: `${n} años`,
+                shortLabel: `${n}`,
+                sortVal: n,
+                hasUnit: true
+            };
+        }
+
+        // 7. Texto no numérico (ej. "Sin especificar")
+        return {
+            key: `raw_${t.replace(/[^a-z0-9]+/g, '_')}`,
+            label: original,
+            shortLabel: original,
+            sortVal: Number.MAX_SAFE_INTEGER,
+            hasUnit: false
+        };
     };
 
-    const crearMapaEdadesVacio = () => {
-        const obj = {};
-        RANGOS_EDAD_ALL_KEYS.forEach(k => { obj[k] = { mas: 0, fem: 0, x: 0, total: 0 }; });
-        return obj;
+    const ordenarRangos = (rangosList) => (
+        [...rangosList].sort((a, b) => a.sortVal - b.sortVal || a.label.localeCompare(b.label, 'es'))
+    );
+
+    const allRangosMeta = new Map();
+    const rangosUnicosByLevel = {
+        licenciatura: new Map(),
+        media: new Map(),
+        especialidades: new Map(),
+        especialidadesMedicas: new Map(),
+        maestria: new Map(),
+        doctorado: new Map()
     };
 
     const ageDataByLevel = {
-        licenciatura: crearMapaEdadesVacio(),
-        media: crearMapaEdadesVacio(),
-        especialidades: crearMapaEdadesVacio(),
-        especialidadesMedicas: crearMapaEdadesVacio(),
-        maestria: crearMapaEdadesVacio(),
-        doctorado: crearMapaEdadesVacio()
+        licenciatura: {},
+        media: {},
+        especialidades: {},
+        especialidadesMedicas: {},
+        maestria: {},
+        doctorado: {}
+    };
+
+    // Datos de Lugar de Residencia (Columnas N:T -> índices 13..19)
+    const MX_STATES_META = {
+        agu: 'Aguascalientes',
+        bcn: 'Baja California',
+        bcs: 'Baja California Sur',
+        cam: 'Campeche',
+        chp: 'Chiapas',
+        chh: 'Chihuahua',
+        coa: 'Coahuila',
+        col: 'Colima',
+        dur: 'Durango',
+        gua: 'Guanajuato',
+        gro: 'Guerrero',
+        hid: 'Hidalgo',
+        jal: 'Jalisco',
+        cmx: 'Ciudad de México',
+        mex: 'Estado de México',
+        mic: 'Michoacán',
+        mor: 'Morelos',
+        nay: 'Nayarit',
+        nel: 'Nuevo León',
+        oax: 'Oaxaca',
+        pue: 'Puebla',
+        que: 'Querétaro',
+        roo: 'Quintana Roo',
+        slp: 'San Luis Potosí',
+        sin: 'Sinaloa',
+        son: 'Sonora',
+        tab: 'Tabasco',
+        tam: 'Tamaulipas',
+        tla: 'Tlaxcala',
+        ver: 'Veracruz',
+        yuc: 'Yucatán',
+        zac: 'Zacatecas'
+    };
+
+    const MX_STATE_ALIASES = {
+        'aguascalientes': 'agu',
+        'baja california': 'bcn',
+        'baja california norte': 'bcn',
+        'baja california sur': 'bcs',
+        'campeche': 'cam',
+        'chiapas': 'chp',
+        'chihuahua': 'chh',
+        'coahuila': 'coa',
+        'coahuila de zaragoza': 'coa',
+        'colima': 'col',
+        'durango': 'dur',
+        'guanajuato': 'gua',
+        'guerrero': 'gro',
+        'hidalgo': 'hid',
+        'jalisco': 'jal',
+        'ciudad de mexico': 'cmx',
+        'cdmx': 'cmx',
+        'distrito federal': 'cmx',
+        'df': 'cmx',
+        'mexico': 'mex',
+        'estado de mexico': 'mex',
+        'edomex': 'mex',
+        'michoacan': 'mic',
+        'michoacan de ocampo': 'mic',
+        'morelos': 'mor',
+        'nayarit': 'nay',
+        'nuevo leon': 'nel',
+        'oaxaca': 'oax',
+        'puebla': 'pue',
+        'queretaro': 'que',
+        'queretaro de arteaga': 'que',
+        'quintana roo': 'roo',
+        'san luis potosi': 'slp',
+        'sinaloa': 'sin',
+        'sonora': 'son',
+        'tabasco': 'tab',
+        'tamaulipas': 'tam',
+        'tlaxcala': 'tla',
+        'veracruz': 'ver',
+        'veracruz de ignacio de la llave': 'ver',
+        'yucatan': 'yuc',
+        'zacatecas': 'zac'
+    };
+
+    const normalizarClaveTexto = (txt) => String(txt || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const normalizarNivelResidencia = (raw) => {
+        const t = normalizarClaveTexto(raw);
+        if (!t || t === 'nivel academico') return null;
+        if (t === 'educacion media') return 'media';
+        if (t === 'licenciatura') return 'licenciatura';
+        if (t === 'especialidades medicas' || t === 'especialidad medica') return 'especialidadesMedicas';
+        if (t === 'especialidades' || t === 'especialidad') return 'especialidades';
+        if (t === 'maestria') return 'maestria';
+        if (t === 'doctorado') return 'doctorado';
+        return null;
+    };
+
+    const formatearNombreLugar = (raw) => String(raw || '')
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .map((w, idx) => (idx > 0 && ['de', 'del', 'la', 'las', 'los', 'y'].includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+        .join(' ');
+
+    const crearMapaResidenciaVacio = () => ({
+        states: {},
+        foreign: {},
+        total: 0,
+        mas: 0,
+        fem: 0,
+        x: 0
+    });
+
+    const residenceDataByLevel = {
+        total: crearMapaResidenciaVacio(),
+        media: crearMapaResidenciaVacio(),
+        licenciatura: crearMapaResidenciaVacio(),
+        especialidades: crearMapaResidenciaVacio(),
+        especialidadesMedicas: crearMapaResidenciaVacio(),
+        maestria: crearMapaResidenciaVacio(),
+        doctorado: crearMapaResidenciaVacio()
     };
 
     // Detectar dinámicamente si la hoja incluye la columna "Rango Edad" (col D / índice 3)
@@ -921,7 +1116,7 @@ fetchSheetData('01_Matricula').then(data => {
         if (nivelOriginal && nivelOriginal !== 'Nivel Académico') {
             const centro = (row[1] || '').trim();
             const carrera = (row[2] || '').trim();
-            const ageKey = idxEdad >= 0 ? normalizarRangoEdad(row[idxEdad]) : null;
+            const ageInfo = idxEdad >= 0 ? parsearRangoEdad(row[idxEdad]) : null;
             const mas = cleanNum(row[idxMas]);
             const fem = cleanNum(row[idxFem]);
             const x = cleanNum(row[idxX]);
@@ -939,13 +1134,22 @@ fetchSheetData('01_Matricula').then(data => {
                 nivelesResumen[nivelOriginal].total += filaTotal;
             }
 
-            if (ageKey) {
+            if (ageInfo) {
+                if (!allRangosMeta.has(ageInfo.key)) {
+                    allRangosMeta.set(ageInfo.key, ageInfo);
+                }
                 const lvlKey = nivelToKey[nivelOriginal];
                 if (lvlKey && ageDataByLevel[lvlKey]) {
-                    ageDataByLevel[lvlKey][ageKey].mas += mas;
-                    ageDataByLevel[lvlKey][ageKey].fem += fem;
-                    ageDataByLevel[lvlKey][ageKey].x += x;
-                    ageDataByLevel[lvlKey][ageKey].total += filaTotal;
+                    if (!rangosUnicosByLevel[lvlKey].has(ageInfo.key)) {
+                        rangosUnicosByLevel[lvlKey].set(ageInfo.key, ageInfo);
+                    }
+                    if (!ageDataByLevel[lvlKey][ageInfo.key]) {
+                        ageDataByLevel[lvlKey][ageInfo.key] = { mas: 0, fem: 0, x: 0, total: 0 };
+                    }
+                    ageDataByLevel[lvlKey][ageInfo.key].mas += mas;
+                    ageDataByLevel[lvlKey][ageInfo.key].fem += fem;
+                    ageDataByLevel[lvlKey][ageInfo.key].x += x;
+                    ageDataByLevel[lvlKey][ageInfo.key].total += filaTotal;
                 }
             }
 
@@ -960,7 +1164,7 @@ fetchSheetData('01_Matricula').then(data => {
                     fem: 0,
                     x: 0,
                     filaTotal: 0,
-                    edades: crearMapaEdadesVacio()
+                    edades: {}
                 };
                 carrerasMap.set(carreraKey, entry);
                 matriculaPorCarrera.push(entry);
@@ -969,11 +1173,56 @@ fetchSheetData('01_Matricula').then(data => {
             entry.fem += fem;
             entry.x += x;
             entry.filaTotal += filaTotal;
-            if (ageKey) {
-                entry.edades[ageKey].mas += mas;
-                entry.edades[ageKey].fem += fem;
-                entry.edades[ageKey].x += x;
-                entry.edades[ageKey].total += filaTotal;
+            if (ageInfo) {
+                if (!entry.edades[ageInfo.key]) {
+                    entry.edades[ageInfo.key] = { mas: 0, fem: 0, x: 0, total: 0 };
+                }
+                entry.edades[ageInfo.key].mas += mas;
+                entry.edades[ageInfo.key].fem += fem;
+                entry.edades[ageInfo.key].x += x;
+                entry.edades[ageInfo.key].total += filaTotal;
+            }
+        }
+
+        // Procesar columnas N:T (índices 13..19) para Lugar de Residencia
+        const resLvlKey = normalizarNivelResidencia(row[13]);
+        const resLugarRaw = (row[16] || '').trim();
+        if (resLvlKey && resLugarRaw) {
+            const resMas = cleanNum(row[17]);
+            const resFem = cleanNum(row[18]);
+            const resX = cleanNum(row[19]);
+            const resTotal = resMas + resFem + resX;
+
+            if (resTotal > 0) {
+                const lugarNorm = normalizarClaveTexto(resLugarRaw);
+                const stateId = MX_STATE_ALIASES[lugarNorm] || null;
+                const foreignKey = stateId ? null : lugarNorm;
+                const foreignLabel = stateId ? null : formatearNombreLugar(resLugarRaw);
+
+                [residenceDataByLevel.total, residenceDataByLevel[resLvlKey]].forEach(bucket => {
+                    if (!bucket) return;
+                    bucket.total += resTotal;
+                    bucket.mas += resMas;
+                    bucket.fem += resFem;
+                    bucket.x += resX;
+                    if (stateId) {
+                        if (!bucket.states[stateId]) {
+                            bucket.states[stateId] = { id: stateId, name: MX_STATES_META[stateId], mas: 0, fem: 0, x: 0, total: 0 };
+                        }
+                        bucket.states[stateId].mas += resMas;
+                        bucket.states[stateId].fem += resFem;
+                        bucket.states[stateId].x += resX;
+                        bucket.states[stateId].total += resTotal;
+                    } else if (foreignKey) {
+                        if (!bucket.foreign[foreignKey]) {
+                            bucket.foreign[foreignKey] = { key: foreignKey, name: foreignLabel, mas: 0, fem: 0, x: 0, total: 0 };
+                        }
+                        bucket.foreign[foreignKey].mas += resMas;
+                        bucket.foreign[foreignKey].fem += resFem;
+                        bucket.foreign[foreignKey].x += resX;
+                        bucket.foreign[foreignKey].total += resTotal;
+                    }
+                });
             }
         }
     }
@@ -1125,14 +1374,24 @@ fetchSheetData('01_Matricula').then(data => {
     const ageLegendNb = document.getElementById('ageLegendNb');
     const ageFilterButtons = document.querySelectorAll('#ageFilter .segment-btn');
 
-    const getRangosVisibles = (levelKey) => (
-        levelKey === 'media' ? RANGOS_EDAD_MEDIA : RANGOS_EDAD_SUPERIOR
-    );
+    const getRangosVisibles = (levelKey) => {
+        const map = rangosUnicosByLevel[levelKey];
+        return map ? ordenarRangos(map.values()) : [];
+    };
 
     const renderAgeDistribution = (levelKey = 'media') => {
         if (!ageStage) return;
-        const mapa = ageDataByLevel[levelKey] || ageDataByLevel.media;
+        const mapa = ageDataByLevel[levelKey] || {};
         const rangos = getRangosVisibles(levelKey);
+        if (rangos.length === 0) {
+            if (ageLegendMen) ageLegendMen.innerText = '(0)';
+            if (ageLegendWomen) ageLegendWomen.innerText = '(0)';
+            if (ageLegendNb) ageLegendNb.innerText = '(0)';
+            setSafeHTML(ageStage, '<div style="text-align:center; padding: 28px; color: var(--text-secondary);">Sin datos de edad disponibles para este nivel.</div>');
+            if (ageTotalSummary) ageTotalSummary.innerText = '0 estudiantes';
+            if (ageTopRange) ageTopRange.innerText = 'Sin datos';
+            return;
+        }
         const rangosPiramide = [...rangos].reverse(); // Mayores arriba, menores en la base
         const levelTotal = rangos.reduce((acc, r) => acc + (mapa[r.key]?.total || 0), 0);
         const levelMas = rangos.reduce((acc, r) => acc + (mapa[r.key]?.mas || 0), 0);
@@ -1225,21 +1484,36 @@ fetchSheetData('01_Matricula').then(data => {
 
     let grupoModalEdadActivo = 'media';
 
+    const obtenerRangosDeLista = (items) => {
+        const map = new Map();
+        items.forEach(item => {
+            Object.keys(item.edades || {}).forEach(k => {
+                if (!map.has(k) && allRangosMeta.has(k)) {
+                    map.set(k, allRangosMeta.get(k));
+                }
+            });
+        });
+        return ordenarRangos(map.values());
+    };
+
     const renderTablaEdades = (filtro = '', grupo = grupoModalEdadActivo) => {
         if (!tbodyEdades) return;
         grupoModalEdadActivo = grupo === 'superior' ? 'superior' : 'media';
-        const rangos = grupoModalEdadActivo === 'media' ? RANGOS_EDAD_MEDIA : RANGOS_EDAD_SUPERIOR;
-
-        if (theadEdades) {
-            const thEdades = rangos.map(r => `<th class="text-right" title="${escapeHTML(r.label)}" aria-label="${escapeHTML(r.label)}"><span class="age-th-range">${escapeHTML(r.shortLabel)}</span><span class="age-th-unit">años</span></th>`).join('');
-            setSafeHTML(theadEdades, `<tr><th>NIVEL, CENTRO ACADÉMICO Y CARRERA</th><th class="text-right col-total">TOTAL</th>${thEdades}</tr>`);
-        }
 
         const baseLista = matriculaPorCarrera.filter(c => (
             grupoModalEdadActivo === 'media'
                 ? c.nivelOriginal === 'Educación Media'
                 : c.nivelOriginal !== 'Educación Media'
         ));
+        const rangos = obtenerRangosDeLista(baseLista);
+
+        if (theadEdades) {
+            const thEdades = rangos.map(r => {
+                const unitHtml = r.hasUnit ? '<span class="age-th-unit">años</span>' : '';
+                return `<th class="text-right" title="${escapeHTML(r.label)}" aria-label="${escapeHTML(r.label)}"><span class="age-th-range">${escapeHTML(r.shortLabel)}</span>${unitHtml}</th>`;
+            }).join('');
+            setSafeHTML(theadEdades, `<tr><th>NIVEL, CENTRO ACADÉMICO Y CARRERA</th><th class="text-right col-total">TOTAL</th>${thEdades}</tr>`);
+        }
 
         const q = normalizarTextoMat(filtro.trim());
         const listaMat = q
@@ -1497,6 +1771,236 @@ fetchSheetData('01_Matricula').then(data => {
             renderTablaEdades(searchEdadMat ? searchEdadMat.value : '', targetGroup);
         });
     }
+
+    // 8. Tarjeta Lugar de Residencia (Mapa de México)
+    const residenceMap = document.getElementById('mexicoResidenceMap');
+    const residenceTooltip = document.getElementById('residenceMapTooltip');
+    const residenceSpotlight = document.getElementById('residenceSpotlight');
+    const residenceRankingList = document.getElementById('residenceRankingList');
+    const residenceToggleAll = document.getElementById('residenceToggleAll');
+    const residenceForeignCard = document.getElementById('residenceForeignCard');
+    const residenceTotalSummary = document.getElementById('residenceTotalSummary');
+    const residenceOutsideCount = document.getElementById('residenceOutsideCount');
+    const residenceFilterButtons = document.querySelectorAll('#residenceFilter .segment-btn');
+
+    let residenceLevelActivo = 'total';
+    let residenceSelectedState = 'agu';
+    let residenceShowAllStates = false;
+
+    const getResidenceTier = (count, maxCount) => {
+        if (!count || count <= 0 || !maxCount || maxCount <= 0) return 0;
+        const ratio = Math.log1p(count) / Math.log1p(maxCount);
+        if (ratio > 0.85) return 5;
+        if (ratio > 0.65) return 4;
+        if (ratio > 0.45) return 3;
+        if (ratio > 0.25) return 2;
+        return 1;
+    };
+
+    const renderResidenceSpotlight = (bucket, stateId) => {
+        if (!residenceSpotlight) return;
+        const info = bucket.states[stateId] || { id: stateId, name: MX_STATES_META[stateId] || stateId, mas: 0, fem: 0, x: 0, total: 0 };
+        const pct = bucket.total > 0 ? ((info.total / bucket.total) * 100).toFixed(1) : '0.0';
+        const isDefaultTop = stateId === 'agu';
+        const kicker = isDefaultTop ? 'Entidad principal' : 'Entidad seleccionada';
+
+        setSafeHTML(residenceSpotlight, `
+            <div class="residence-spotlight-top">
+                <span class="residence-spotlight-kicker">${kicker}</span>
+                <span class="residence-spotlight-pct">${pct}% del total</span>
+            </div>
+            <div class="residence-spotlight-main">
+                <span class="residence-spotlight-name">${escapeHTML(info.name)}</span>
+                <strong class="residence-spotlight-total">${info.total.toLocaleString('es-MX')}</strong>
+            </div>
+            <div class="residence-spotlight-genders">
+                <span><i class="b6-gender-dot is-men" aria-hidden="true"></i> ${info.mas.toLocaleString('es-MX')} H</span>
+                <span><i class="b6-gender-dot is-women" aria-hidden="true"></i> ${info.fem.toLocaleString('es-MX')} M</span>
+                <span><i class="b6-gender-dot is-nb" aria-hidden="true"></i> ${info.x.toLocaleString('es-MX')} NB</span>
+            </div>
+        `);
+    };
+
+    const renderResidenceMap = (levelKey = residenceLevelActivo) => {
+        residenceLevelActivo = levelKey;
+        const bucket = residenceDataByLevel[levelKey] || residenceDataByLevel.total;
+        const statesList = Object.values(bucket.states).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'es'));
+        const foreignList = Object.values(bucket.foreign).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'es'));
+        const maxStateCount = statesList.length > 0 ? statesList[0].total : 0;
+
+        if (!bucket.states[residenceSelectedState] && statesList.length > 0) {
+            residenceSelectedState = statesList[0].id;
+        }
+
+        if (residenceMap) {
+            residenceMap.querySelectorAll('.mx-state').forEach(pathEl => {
+                const stId = pathEl.getAttribute('data-state');
+                const stName = pathEl.getAttribute('data-name') || MX_STATES_META[stId] || stId;
+                const stData = bucket.states[stId];
+                const count = stData ? stData.total : 0;
+                const tier = getResidenceTier(count, maxStateCount);
+
+                for (let t = 0; t <= 5; t++) pathEl.classList.remove(`is-tier-${t}`);
+                pathEl.classList.add(`is-tier-${tier}`);
+                pathEl.classList.toggle('is-selected', stId === residenceSelectedState);
+                pathEl.setAttribute('aria-label', `${stName}: ${count.toLocaleString('es-MX')} estudiantes`);
+            });
+        }
+
+        renderResidenceSpotlight(bucket, residenceSelectedState);
+
+        if (residenceRankingList) {
+            if (statesList.length === 0) {
+                setSafeHTML(residenceRankingList, '<div style="font-size:12.5px; color:var(--text-secondary); padding:8px 0;">Sin datos de residencia registrados en este nivel.</div>');
+                if (residenceToggleAll) residenceToggleAll.hidden = true;
+            } else {
+                const visibleStates = residenceShowAllStates ? statesList : statesList.slice(0, 6);
+                const htmlRank = visibleStates.map(st => {
+                    const pctTotal = bucket.total > 0 ? ((st.total / bucket.total) * 100).toFixed(1) : '0.0';
+                    const barWidth = maxStateCount > 0 ? Math.max((Math.log1p(st.total) / Math.log1p(maxStateCount)) * 100, 4).toFixed(1) : '0';
+                    const isSel = st.id === residenceSelectedState;
+                    return `<div class="residence-rank-item${isSel ? ' is-selected' : ''}" data-state-id="${st.id}" tabindex="0" role="button" aria-label="${escapeHTML(st.name)}: ${st.total.toLocaleString('es-MX')} estudiantes (${pctTotal}%)">
+                        <div class="residence-rank-row">
+                            <span class="residence-rank-name">${escapeHTML(st.name)}</span>
+                            <span class="residence-rank-val">${st.total.toLocaleString('es-MX')} (${pctTotal}%)</span>
+                        </div>
+                        <div class="residence-rank-bar"><div class="residence-rank-fill" style="width:${barWidth}%"></div></div>
+                    </div>`;
+                }).join('');
+                setSafeHTML(residenceRankingList, htmlRank);
+
+                residenceRankingList.querySelectorAll('.residence-rank-item').forEach(item => {
+                    const selectItem = () => {
+                        residenceSelectedState = item.getAttribute('data-state-id');
+                        renderResidenceMap(residenceLevelActivo);
+                    };
+                    item.addEventListener('click', selectItem);
+                    item.addEventListener('keydown', e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            selectItem();
+                        }
+                    });
+                });
+
+                if (residenceToggleAll) {
+                    if (statesList.length > 6) {
+                        residenceToggleAll.hidden = false;
+                        residenceToggleAll.textContent = residenceShowAllStates ? 'Ver top 6' : `Ver todas (${statesList.length})`;
+                    } else {
+                        residenceToggleAll.hidden = true;
+                    }
+                }
+            }
+        }
+
+        if (residenceForeignCard) {
+            if (foreignList.length > 0) {
+                residenceForeignCard.hidden = false;
+                const itemsHtml = foreignList.map(f => {
+                    const pct = bucket.total > 0 ? ((f.total / bucket.total) * 100).toFixed(1) : '0.0';
+                    return `<div class="residence-foreign-item">
+                        <div>
+                            <strong>${escapeHTML(f.name)}</strong>
+                            <div class="residence-foreign-meta">${f.mas.toLocaleString('es-MX')} H · ${f.fem.toLocaleString('es-MX')} M · ${f.x.toLocaleString('es-MX')} NB</div>
+                        </div>
+                        <strong>${f.total.toLocaleString('es-MX')} (${pct}%)</strong>
+                    </div>`;
+                }).join('');
+                setSafeHTML(residenceForeignCard, `<h4>Residencia en el extranjero</h4><div class="residence-foreign-list">${itemsHtml}</div>`);
+            } else {
+                residenceForeignCard.hidden = true;
+            }
+        }
+
+        if (residenceTotalSummary) {
+            const numEstados = statesList.length;
+            const numPaises = foreignList.length;
+            const partesLugar = [`${numEstados} ${numEstados === 1 ? 'estado' : 'estados'}`];
+            if (numPaises > 0) partesLugar.push(`${numPaises} ${numPaises === 1 ? 'país' : 'países'}`);
+            residenceTotalSummary.innerText = `${bucket.total.toLocaleString('es-MX')} estudiantes en ${partesLugar.join(' y ')}`;
+        }
+
+        if (residenceOutsideCount) {
+            const agsTotal = bucket.states.agu ? bucket.states.agu.total : 0;
+            const outsideTotal = Math.max(0, bucket.total - agsTotal);
+            const outsidePct = bucket.total > 0 ? ((outsideTotal / bucket.total) * 100).toFixed(1) : '0.0';
+            residenceOutsideCount.innerText = `${outsideTotal.toLocaleString('es-MX')} (${outsidePct}%)`;
+        }
+    };
+
+    if (residenceMap) {
+        const positionTooltip = (event, pathEl) => {
+            if (!residenceTooltip) return;
+            const stId = pathEl.getAttribute('data-state');
+            const stName = pathEl.getAttribute('data-name') || MX_STATES_META[stId] || stId;
+            const bucket = residenceDataByLevel[residenceLevelActivo] || residenceDataByLevel.total;
+            const stData = bucket.states[stId] || { total: 0, mas: 0, fem: 0, x: 0 };
+            const pct = bucket.total > 0 ? ((stData.total / bucket.total) * 100).toFixed(1) : '0.0';
+
+            setSafeHTML(residenceTooltip, `
+                <strong>${escapeHTML(stName)}</strong>
+                <span>${stData.total.toLocaleString('es-MX')} estudiantes (${pct}%)</span>
+                <span>${stData.mas.toLocaleString('es-MX')} H · ${stData.fem.toLocaleString('es-MX')} M · ${stData.x.toLocaleString('es-MX')} NB</span>
+            `);
+
+            const canvasRect = residenceMap.parentElement.getBoundingClientRect();
+            let leftPx;
+            let topPx;
+            if (event && typeof event.clientX === 'number') {
+                leftPx = event.clientX - canvasRect.left;
+                topPx = event.clientY - canvasRect.top;
+            } else {
+                const pathRect = pathEl.getBoundingClientRect();
+                leftPx = pathRect.left + pathRect.width / 2 - canvasRect.left;
+                topPx = pathRect.top - canvasRect.top;
+            }
+            residenceTooltip.style.left = `${Math.max(80, Math.min(canvasRect.width - 80, leftPx))}px`;
+            residenceTooltip.style.top = `${Math.max(48, topPx)}px`;
+            residenceTooltip.hidden = false;
+        };
+
+        residenceMap.querySelectorAll('.mx-state').forEach(pathEl => {
+            pathEl.addEventListener('mouseenter', e => positionTooltip(e, pathEl));
+            pathEl.addEventListener('mousemove', e => positionTooltip(e, pathEl));
+            pathEl.addEventListener('mouseleave', () => {
+                if (residenceTooltip) residenceTooltip.hidden = true;
+            });
+            pathEl.addEventListener('focus', () => positionTooltip(null, pathEl));
+            pathEl.addEventListener('blur', () => {
+                if (residenceTooltip) residenceTooltip.hidden = true;
+            });
+            pathEl.addEventListener('click', () => {
+                residenceSelectedState = pathEl.getAttribute('data-state');
+                renderResidenceMap(residenceLevelActivo);
+            });
+            pathEl.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    residenceSelectedState = pathEl.getAttribute('data-state');
+                    renderResidenceMap(residenceLevelActivo);
+                }
+            });
+        });
+    }
+
+    if (residenceToggleAll) {
+        residenceToggleAll.addEventListener('click', () => {
+            residenceShowAllStates = !residenceShowAllStates;
+            renderResidenceMap(residenceLevelActivo);
+        });
+    }
+
+    residenceFilterButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            residenceFilterButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            residenceShowAllStates = false;
+            renderResidenceMap(btn.getAttribute('data-level') || 'total');
+        });
+    });
+
+    renderResidenceMap('total');
     })
     .catch(error => {
     console.error('Detalle del error en Bloque 01:', error);

@@ -2755,6 +2755,21 @@ body::before {
     background: rgba(244, 245, 248, 0.98);
 }
 
+#tablaEdades thead .age-th-range {
+    display: block;
+    line-height: 1.15;
+}
+
+#tablaEdades thead .age-th-unit {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 500;
+    text-transform: lowercase;
+    color: var(--text-muted);
+    line-height: 1.1;
+    margin-top: 2px;
+}
+
 #tablaEdades .row-level td:first-child,
 #tablaEgresados .row-level td:first-child {
     background: #f5f7fb;
@@ -3052,12 +3067,39 @@ body::before {
     border-bottom: 1px solid rgba(22, 48, 114, 0.08);
 }
 
+#tablaEdades tfoot tr.row-total-general {
+    cursor: pointer;
+}
+
 #tablaEdades tfoot tr.row-total-general td {
     border-top: 2px solid rgba(22, 48, 114, 0.2);
 }
 
+#tablaEdades tfoot tr.row-total-general:hover td,
+#tablaEdades tfoot tr.row-total-general:focus td {
+    background: #dfe7f4;
+}
+
+#tablaEdades tfoot tr.row-total-general:focus {
+    outline: 2px solid var(--uaa-teal);
+    outline-offset: -2px;
+}
+
+#tablaEdades tfoot tr.row-total-general[aria-expanded="true"] .center-toggle::before {
+    transform: translateY(-1px) rotate(45deg);
+}
+
 #tablaEdades tfoot tr.row-total-general td:first-child {
     background: #e9eff8;
+}
+
+#tablaEdades tfoot tr.row-total-general:hover td:first-child,
+#tablaEdades tfoot tr.row-total-general:focus td:first-child {
+    background: #dfe7f4;
+}
+
+#tablaEdades tfoot tr.row-total-gender.is-collapsed {
+    display: none !important;
 }
 
 #tablaEdades tfoot tr.row-total-gender td {

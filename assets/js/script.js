@@ -425,6 +425,31 @@ if (modalEdades) {
     });
 }
 
+const modalProcedencia = document.getElementById('modalProcedencia');
+const botonAbrirModalProcedencia = document.getElementById('open-modal-procedencia');
+const botonCerrarModalProcedencia = document.getElementById('close-modal-procedencia');
+
+if (modalProcedencia) {
+    if (botonAbrirModalProcedencia) {
+        botonAbrirModalProcedencia.addEventListener('click', () => {
+            modalProcedencia.classList.add('open');
+            syncModalScrollLock();
+        });
+    }
+    if (botonCerrarModalProcedencia) {
+        botonCerrarModalProcedencia.addEventListener('click', () => {
+            modalProcedencia.classList.remove('open');
+            syncModalScrollLock();
+        });
+    }
+    modalProcedencia.addEventListener('click', function(e) {
+        if (e.target === this) {
+            this.classList.remove('open');
+            syncModalScrollLock();
+        }
+    });
+}
+
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         const abiertos = document.querySelectorAll('.glass-modal-overlay.open');
@@ -1089,6 +1114,10 @@ fetchSheetData('01_Matricula').then(data => {
         doctorado: crearMapaResidenciaVacio()
     };
 
+    const procedenciaCarrerasMap = new Map();
+    const procedenciaPorCarrera = [];
+    const procedenciaLugaresMeta = new Map();
+
     // Detectar dinámicamente si la hoja incluye la columna "Rango Edad" (col D / índice 3)
     const headerRow = data[0] || [];
     const hasAgeColumn = String(headerRow[3] || '').trim().toLowerCase().includes('edad');
@@ -1184,8 +1213,9 @@ fetchSheetData('01_Matricula').then(data => {
             }
         }
 
-        // Procesar columnas N:T (índices 13..19) para Lugar de Residencia
-        const resLvlKey = normalizarNivelResidencia(row[13]);
+        // Procesar columnas N:T (índices 13..19) para Lugar de Procedencia
+        const resNivelRaw = (row[13] || '').trim();
+        const resLvlKey = normalizarNivelResidencia(resNivelRaw);
         const resLugarRaw = (row[16] || '').trim();
         if (resLvlKey && resLugarRaw) {
             const resMas = cleanNum(row[17]);
@@ -1223,6 +1253,50 @@ fetchSheetData('01_Matricula').then(data => {
                         bucket.foreign[foreignKey].total += resTotal;
                     }
                 });
+
+                const resCentro = (row[14] || '').trim() || 'General';
+                const resCarrera = (row[15] || '').trim() || 'General';
+                const procLugarKey = stateId ? stateId : `foreign:${foreignKey}`;
+                const procLugarLabel = stateId ? MX_STATES_META[stateId] : foreignLabel;
+
+                if (!procedenciaLugaresMeta.has(procLugarKey)) {
+                    procedenciaLugaresMeta.set(procLugarKey, {
+                        key: procLugarKey,
+                        label: procLugarLabel,
+                        isForeign: !stateId,
+                        total: 0
+                    });
+                }
+                procedenciaLugaresMeta.get(procLugarKey).total += resTotal;
+
+                const procCarreraKey = `${resNivelRaw}||${resCentro}||${resCarrera}`;
+                let procEntry = procedenciaCarrerasMap.get(procCarreraKey);
+                if (!procEntry) {
+                    procEntry = {
+                        nivelOriginal: resNivelRaw,
+                        nivelKey: resLvlKey,
+                        centro: resCentro,
+                        carrera: resCarrera,
+                        mas: 0,
+                        fem: 0,
+                        x: 0,
+                        filaTotal: 0,
+                        lugares: {}
+                    };
+                    procedenciaCarrerasMap.set(procCarreraKey, procEntry);
+                    procedenciaPorCarrera.push(procEntry);
+                }
+                procEntry.mas += resMas;
+                procEntry.fem += resFem;
+                procEntry.x += resX;
+                procEntry.filaTotal += resTotal;
+                if (!procEntry.lugares[procLugarKey]) {
+                    procEntry.lugares[procLugarKey] = { mas: 0, fem: 0, x: 0, total: 0 };
+                }
+                procEntry.lugares[procLugarKey].mas += resMas;
+                procEntry.lugares[procLugarKey].fem += resFem;
+                procEntry.lugares[procLugarKey].x += resX;
+                procEntry.lugares[procLugarKey].total += resTotal;
             }
         }
     }
@@ -1769,6 +1843,318 @@ fetchSheetData('01_Matricula').then(data => {
             const targetGroup = activeLevel === 'media' ? 'media' : 'superior';
             modalEdadFilterButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-group') === targetGroup));
             renderTablaEdades(searchEdadMat ? searchEdadMat.value : '', targetGroup);
+        });
+    }
+
+    // 7c. Tabla Modal de Matrícula por Lugar de Procedencia, Centro Académico y Carrera
+    const tablaProcedenciaEl = document.getElementById('tablaProcedencia');
+    const theadProcedencia = tablaProcedenciaEl ? tablaProcedenciaEl.querySelector('thead') : null;
+    const tbodyProcedencia = tablaProcedenciaEl ? tablaProcedenciaEl.querySelector('tbody') : null;
+    const tfootProcedencia = tablaProcedenciaEl ? tablaProcedenciaEl.querySelector('tfoot') : null;
+    const searchProcedenciaMat = document.getElementById('b1-procedencia-modal-search');
+    const modalProcedenciaFilterButtons = document.querySelectorAll('#b1-procedencia-modal-filter .segment-btn');
+    const modalProcedenciaCountEl = document.getElementById('b1-procedencia-modal-count');
+    let grupoModalProcedenciaActivo = 'todos';
+
+    const obtenerLugaresDeLista = (lista) => {
+        const totalsMap = new Map();
+        lista.forEach(item => {
+            Object.entries(item.lugares || {}).forEach(([k, val]) => {
+                if (!val || val.total <= 0) return;
+                const meta = procedenciaLugaresMeta.get(k);
+                if (!meta) return;
+                if (!totalsMap.has(k)) {
+                    totalsMap.set(k, { key: k, label: meta.label, isForeign: meta.isForeign, total: 0 });
+                }
+                totalsMap.get(k).total += val.total;
+            });
+        });
+        return Array.from(totalsMap.values()).sort((a, b) => {
+            if (a.key === 'agu') return -1;
+            if (b.key === 'agu') return 1;
+            if (a.isForeign !== b.isForeign) return a.isForeign ? 1 : -1;
+            return b.total - a.total || a.label.localeCompare(b.label, 'es');
+        });
+    };
+
+    const renderTablaProcedencia = (filtro = '', grupo = grupoModalProcedenciaActivo) => {
+        if (!tbodyProcedencia) return;
+        grupoModalProcedenciaActivo = ['media', 'superior'].includes(grupo) ? grupo : 'todos';
+
+        const baseLista = procedenciaPorCarrera.filter(c => {
+            if (grupoModalProcedenciaActivo === 'media') return c.nivelKey === 'media';
+            if (grupoModalProcedenciaActivo === 'superior') return c.nivelKey !== 'media';
+            return true;
+        });
+        const lugaresCols = obtenerLugaresDeLista(baseLista);
+
+        if (theadProcedencia) {
+            const thLugares = lugaresCols.map(l => `<th class="text-right" title="${escapeHTML(l.label)}">${escapeHTML(l.label)}</th>`).join('');
+            setSafeHTML(theadProcedencia, `<tr><th>NIVEL, CENTRO ACADÉMICO Y CARRERA</th><th class="text-right col-total">TOTAL</th>${thLugares}</tr>`);
+        }
+
+        const q = normalizarTextoMat(filtro.trim());
+        const matchingLugarKeys = q
+            ? lugaresCols.filter(l => normalizarTextoMat(l.label).includes(q)).map(l => l.key)
+            : [];
+        const listaMat = q
+            ? baseLista.filter(c =>
+                normalizarTextoMat(c.carrera).includes(q) ||
+                normalizarTextoMat(c.centro).includes(q) ||
+                normalizarTextoMat(c.nivelOriginal).includes(q) ||
+                matchingLugarKeys.some(k => c.lugares[k] && c.lugares[k].total > 0))
+            : baseLista;
+
+        if (modalProcedenciaCountEl) {
+            modalProcedenciaCountEl.innerText = `${listaMat.length} programas · ${lugaresCols.length} lugares`;
+        }
+
+        const totalCols = 2 + lugaresCols.length;
+        if (listaMat.length === 0) {
+            setSafeHTML(tbodyProcedencia, `<tr><td colspan="${totalCols}" style="text-align:center; padding: 28px; color: var(--text-secondary);">No se encontraron resultados que coincidan con "${escapeHTML(filtro.trim())}".</td></tr>`);
+            if (tfootProcedencia) setSafeHTML(tfootProcedencia, '');
+            return;
+        }
+
+        const expandirPorDefecto = Boolean(q);
+        const sumarLugares = (items) => {
+            const acc = { total: 0, mas: 0, fem: 0, x: 0, lugares: {} };
+            lugaresCols.forEach(l => { acc.lugares[l.key] = { mas: 0, fem: 0, x: 0, total: 0 }; });
+            items.forEach(item => {
+                acc.total += item.filaTotal;
+                acc.mas += item.mas;
+                acc.fem += item.fem;
+                acc.x += item.x;
+                lugaresCols.forEach(l => {
+                    const src = item.lugares[l.key] || { mas: 0, fem: 0, x: 0, total: 0 };
+                    acc.lugares[l.key].mas += src.mas;
+                    acc.lugares[l.key].fem += src.fem;
+                    acc.lugares[l.key].x += src.x;
+                    acc.lugares[l.key].total += src.total;
+                });
+            });
+            return acc;
+        };
+
+        const renderLugarCells = (lugaresObj, field = 'total') => lugaresCols.map(l => {
+            const cell = lugaresObj[l.key] || { mas: 0, fem: 0, x: 0, total: 0 };
+            const val = cell[field] || 0;
+            return `<td class="text-right">${val.toLocaleString('es-MX')}</td>`;
+        }).join('');
+
+        let htmlTabla = '';
+        let nivelActual = '';
+        let centroActual = '';
+        let grupoNivel = -1;
+        let grupoCentro = -1;
+        let grupoCarrera = -1;
+        const expandirNivelPorDefecto = expandirPorDefecto || grupoModalProcedenciaActivo === 'media';
+        const mostrarFilaNivel = grupoModalProcedenciaActivo !== 'media';
+
+        const generosFilas = [
+            { field: 'mas', label: 'Hombres', cls: 'is-men', dotCls: 'is-men' },
+            { field: 'fem', label: 'Mujeres', cls: 'is-women', dotCls: 'is-women' },
+            { field: 'x', label: 'No binario (X)', cls: 'is-nb', dotCls: 'is-nb' }
+        ];
+
+        const renderGenderSummaryPills = (sub) => `<span class="table-gender-pills"><span class="table-gender-pill"><i class="b6-gender-dot is-men" aria-hidden="true"></i>${sub.mas.toLocaleString('es-MX')} H</span><span class="table-gender-pill"><i class="b6-gender-dot is-women" aria-hidden="true"></i>${sub.fem.toLocaleString('es-MX')} M</span><span class="table-gender-pill"><i class="b6-gender-dot is-nb" aria-hidden="true"></i>${sub.x.toLocaleString('es-MX')} NB</span></span>`;
+
+        listaMat.forEach((c, idx) => {
+            if (c.nivelOriginal !== nivelActual) {
+                nivelActual = c.nivelOriginal;
+                centroActual = '';
+                grupoNivel++;
+                if (mostrarFilaNivel) {
+                    const itemsNivel = listaMat.filter(item => item.nivelOriginal === nivelActual);
+                    const subNivel = sumarLugares(itemsNivel);
+                    htmlTabla += `<tr class="row-level row-level-expandable" data-level-group="${grupoNivel}" tabindex="0" role="button" aria-expanded="${expandirNivelPorDefecto ? 'true' : 'false'}" aria-label="Desglosar centros de ${escapeHTML(nivelActual)}"><td><span class="level-header-cell"><span class="center-toggle" aria-hidden="true"></span><span class="level-name-wrap"><span>${escapeHTML(nivelActual.toUpperCase())}</span>${renderGenderSummaryPills(subNivel)}</span></span></td><td class="text-right col-total">${subNivel.total.toLocaleString('es-MX')}</td>${renderLugarCells(subNivel.lugares)}</tr>`;
+                }
+            }
+            if (c.centro !== centroActual) {
+                centroActual = c.centro;
+                grupoCentro++;
+                const itemsCentro = listaMat.filter(item => item.nivelOriginal === c.nivelOriginal && item.centro === c.centro);
+                const subCentro = sumarLugares(itemsCentro);
+                const centroOculto = !expandirNivelPorDefecto;
+                const centroExpandido = expandirPorDefecto;
+                htmlTabla += `<tr class="row-center${centroOculto ? ' is-collapsed' : ''}" data-level-detail="${grupoNivel}" data-center-group="${grupoCentro}" tabindex="0" role="button" aria-expanded="${centroExpandido ? 'true' : 'false'}" aria-label="Desglosar procedencia por carrera de ${escapeHTML(c.centro)}"><td><span class="center-cell"><span class="center-toggle" aria-hidden="true"></span><span class="center-icon" aria-hidden="true"></span><span class="center-name-wrap"><span class="center-name">${escapeHTML(c.centro)}</span>${renderGenderSummaryPills(subCentro)}</span></span></td><td class="text-right col-total">${subCentro.total.toLocaleString('es-MX')}</td>${renderLugarCells(subCentro.lugares)}</tr>`;
+                if (mostrarFilaNivel) {
+                    generosFilas.forEach(g => {
+                        const totalGenCentro = subCentro[g.field] || 0;
+                        htmlTabla += `<tr class="row-center-gender ${g.cls}${centroExpandido ? '' : ' is-collapsed'}" data-level-detail="${grupoNivel}" data-center-detail="${grupoCentro}"><td><span class="gender-branch-cell"><i class="b6-gender-dot ${g.dotCls}" aria-hidden="true"></i><span>${g.label} (centro)</span></span></td><td class="text-right">${totalGenCentro.toLocaleString('es-MX')}</td>${renderLugarCells(subCentro.lugares, g.field)}</tr>`;
+                    });
+                }
+            }
+            const nextItem = listaMat[idx + 1];
+            const isLastCareer = !nextItem || nextItem.nivelOriginal !== c.nivelOriginal || nextItem.centro !== c.centro;
+            grupoCarrera++;
+            htmlTabla += `<tr class="row-career row-career-expandable${expandirPorDefecto ? '' : ' is-collapsed'}${isLastCareer ? ' is-last-career' : ''}" data-level-detail="${grupoNivel}" data-center-detail="${grupoCentro}" data-career-group="${grupoCarrera}" tabindex="0" role="button" aria-expanded="false" aria-label="Desglosar género de ${escapeHTML(c.carrera || 'NA')}"><td><span class="career-cell"><span class="career-toggle" aria-hidden="true"></span><span class="career-icon" aria-hidden="true"></span><span class="career-name">${escapeHTML(c.carrera || 'NA')}</span></span></td><td class="text-right col-total">${c.filaTotal.toLocaleString('es-MX')}</td>${renderLugarCells(c.lugares)}</tr>`;
+
+            generosFilas.forEach((g, gIdx) => {
+                const isLastGender = gIdx === generosFilas.length - 1;
+                const totalGen = c[g.field] || 0;
+                htmlTabla += `<tr class="row-gender-detail ${g.cls} is-collapsed${isLastCareer ? ' in-last-career' : ''}${isLastGender ? ' is-last-gender' : ''}" data-level-detail="${grupoNivel}" data-center-detail="${grupoCentro}" data-career-detail="${grupoCarrera}"><td><span class="gender-branch-cell"><i class="b6-gender-dot ${g.dotCls}" aria-hidden="true"></i><span>${g.label}</span></span></td><td class="text-right">${totalGen.toLocaleString('es-MX')}</td>${renderLugarCells(c.lugares, g.field)}</tr>`;
+            });
+        });
+
+        setSafeHTML(tbodyProcedencia, htmlTabla);
+
+        if (tfootProcedencia) {
+            const granTotal = sumarLugares(listaMat);
+            const htmlTfootGeneros = generosFilas.map((g, gIdx) => {
+                const isLastGender = gIdx === generosFilas.length - 1;
+                const totalGen = granTotal[g.field] || 0;
+                return `<tr class="row-total-gender ${g.cls}${isLastGender ? ' is-last-gender' : ''}"><td><span class="total-gender-cell"><i class="b6-gender-dot ${g.dotCls}" aria-hidden="true"></i> <span>${g.label}</span></span></td><td class="text-right">${totalGen.toLocaleString('es-MX')}</td>${renderLugarCells(granTotal.lugares, g.field)}</tr>`;
+            }).join('');
+            setSafeHTML(tfootProcedencia, `<tr class="row-total-general" tabindex="0" role="button" aria-expanded="true" aria-label="Desglosar total general por género"><td><span class="level-header-cell"><span class="center-toggle" aria-hidden="true"></span><span class="level-name-wrap"><span>TOTAL GENERAL</span>${renderGenderSummaryPills(granTotal)}</span></span></td><td class="text-right col-total">${granTotal.total.toLocaleString('es-MX')}</td>${renderLugarCells(granTotal.lugares)}</tr>${htmlTfootGeneros}`);
+
+            const rowTotalGeneral = tfootProcedencia.querySelector('.row-total-general');
+            const toggleTotalGeneral = () => {
+                if (!rowTotalGeneral) return;
+                const nextExpanded = rowTotalGeneral.getAttribute('aria-expanded') !== 'true';
+                rowTotalGeneral.setAttribute('aria-expanded', String(nextExpanded));
+                tfootProcedencia.querySelectorAll('.row-total-gender').forEach(gRow => {
+                    gRow.classList.toggle('is-collapsed', !nextExpanded);
+                });
+            };
+            if (rowTotalGeneral) {
+                rowTotalGeneral.addEventListener('click', toggleTotalGeneral);
+                rowTotalGeneral.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        toggleTotalGeneral();
+                    }
+                });
+            }
+        }
+
+        const toggleNivelProc = row => {
+            const expanded = row.getAttribute('aria-expanded') === 'true';
+            const nextExpanded = !expanded;
+            row.setAttribute('aria-expanded', String(nextExpanded));
+            const levelId = row.dataset.levelGroup;
+            tbodyProcedencia.querySelectorAll(`.row-center[data-level-detail="${levelId}"]`).forEach(centerRow => {
+                centerRow.classList.toggle('is-collapsed', !nextExpanded);
+                const centerExpanded = centerRow.getAttribute('aria-expanded') === 'true';
+                const centerId = centerRow.dataset.centerGroup;
+                tbodyProcedencia.querySelectorAll(`.row-center-gender[data-center-detail="${centerId}"]`).forEach(cgRow => {
+                    cgRow.classList.toggle('is-collapsed', !nextExpanded || !centerExpanded);
+                });
+                tbodyProcedencia.querySelectorAll(`.row-career[data-center-detail="${centerId}"]`).forEach(careerRow => {
+                    careerRow.classList.toggle('is-collapsed', !nextExpanded || !centerExpanded);
+                    const careerExpanded = careerRow.getAttribute('aria-expanded') === 'true';
+                    const careerId = careerRow.dataset.careerGroup;
+                    tbodyProcedencia.querySelectorAll(`.row-gender-detail[data-career-detail="${careerId}"]`).forEach(gRow => {
+                        gRow.classList.toggle('is-collapsed', !nextExpanded || !centerExpanded || !careerExpanded);
+                    });
+                });
+            });
+        };
+
+        const toggleCentroProc = row => {
+            const expanded = row.getAttribute('aria-expanded') === 'true';
+            const nextExpanded = !expanded;
+            row.setAttribute('aria-expanded', String(nextExpanded));
+            const centerId = row.dataset.centerGroup;
+            tbodyProcedencia.querySelectorAll(`.row-center-gender[data-center-detail="${centerId}"]`).forEach(cgRow => {
+                cgRow.classList.toggle('is-collapsed', !nextExpanded);
+            });
+            tbodyProcedencia.querySelectorAll(`.row-career[data-center-detail="${centerId}"]`).forEach(careerRow => {
+                careerRow.classList.toggle('is-collapsed', !nextExpanded);
+                const careerExpanded = careerRow.getAttribute('aria-expanded') === 'true';
+                const careerId = careerRow.dataset.careerGroup;
+                tbodyProcedencia.querySelectorAll(`.row-gender-detail[data-career-detail="${careerId}"]`).forEach(gRow => {
+                    gRow.classList.toggle('is-collapsed', !nextExpanded || !careerExpanded);
+                });
+            });
+        };
+
+        const toggleCarreraProc = row => {
+            const expanded = row.getAttribute('aria-expanded') === 'true';
+            const nextExpanded = !expanded;
+            row.setAttribute('aria-expanded', String(nextExpanded));
+            tbodyProcedencia.querySelectorAll(`.row-gender-detail[data-career-detail="${row.dataset.careerGroup}"]`).forEach(gRow => {
+                gRow.classList.toggle('is-collapsed', !nextExpanded);
+            });
+        };
+
+        tbodyProcedencia.querySelectorAll('.row-level-expandable').forEach(row => {
+            row.addEventListener('click', () => toggleNivelProc(row));
+            row.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    toggleNivelProc(row);
+                }
+            });
+        });
+
+        tbodyProcedencia.querySelectorAll('.row-center').forEach(row => {
+            row.addEventListener('click', () => toggleCentroProc(row));
+            row.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    toggleCentroProc(row);
+                }
+            });
+        });
+
+        tbodyProcedencia.querySelectorAll('.row-career-expandable').forEach(row => {
+            row.addEventListener('click', () => toggleCarreraProc(row));
+            row.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    toggleCarreraProc(row);
+                }
+            });
+        });
+
+        const expandAllProc = document.getElementById('b1-procedencia-expand-all');
+        const collapseAllProc = document.getElementById('b1-procedencia-collapse-all');
+        if (expandAllProc) expandAllProc.onclick = () => {
+            tbodyProcedencia.querySelectorAll('.row-level-expandable, .row-center, .row-career-expandable').forEach(row => {
+                row.setAttribute('aria-expanded', 'true');
+                row.classList.remove('is-collapsed');
+            });
+            tbodyProcedencia.querySelectorAll('.row-center-gender, .row-gender-detail').forEach(row => row.classList.remove('is-collapsed'));
+            if (tfootProcedencia) {
+                const rowTotalGeneral = tfootProcedencia.querySelector('.row-total-general');
+                if (rowTotalGeneral) rowTotalGeneral.setAttribute('aria-expanded', 'true');
+                tfootProcedencia.querySelectorAll('.row-total-gender').forEach(row => row.classList.remove('is-collapsed'));
+            }
+        };
+        if (collapseAllProc) collapseAllProc.onclick = () => {
+            tbodyProcedencia.querySelectorAll('.row-level-expandable, .row-center, .row-career-expandable').forEach(row => {
+                row.setAttribute('aria-expanded', 'false');
+            });
+            const selectorColapsar = mostrarFilaNivel
+                ? '.row-center, .row-center-gender, .row-career, .row-gender-detail'
+                : '.row-center-gender, .row-career, .row-gender-detail';
+            tbodyProcedencia.querySelectorAll(selectorColapsar).forEach(row => row.classList.add('is-collapsed'));
+            if (tfootProcedencia) {
+                const rowTotalGeneral = tfootProcedencia.querySelector('.row-total-general');
+                if (rowTotalGeneral) rowTotalGeneral.setAttribute('aria-expanded', 'false');
+                tfootProcedencia.querySelectorAll('.row-total-gender').forEach(row => row.classList.add('is-collapsed'));
+            }
+        };
+    };
+
+    renderTablaProcedencia('', 'todos');
+    if (searchProcedenciaMat) searchProcedenciaMat.addEventListener('input', e => renderTablaProcedencia(e.target.value, grupoModalProcedenciaActivo));
+    modalProcedenciaFilterButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            modalProcedenciaFilterButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const nuevoGrupo = btn.getAttribute('data-group') || 'todos';
+            renderTablaProcedencia(searchProcedenciaMat ? searchProcedenciaMat.value : '', nuevoGrupo);
+        });
+    });
+    if (botonAbrirModalProcedencia) {
+        botonAbrirModalProcedencia.addEventListener('click', () => {
+            const activeResBtn = document.querySelector('#residenceFilter .segment-btn.active');
+            const activeLevel = activeResBtn ? activeResBtn.getAttribute('data-level') : 'total';
+            const targetGroup = activeLevel === 'media' ? 'media' : (activeLevel === 'total' ? 'todos' : 'superior');
+            modalProcedenciaFilterButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-group') === targetGroup));
+            renderTablaProcedencia(searchProcedenciaMat ? searchProcedenciaMat.value : '', targetGroup);
         });
     }
 

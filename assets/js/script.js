@@ -1772,7 +1772,7 @@ fetchSheetData('01_Matricula').then(data => {
         });
     }
 
-    // 8. Tarjeta Lugar de Residencia (Mapa de México)
+    // 8. Tarjeta Lugar de Procedencia (Mapa de México)
     const residenceMap = document.getElementById('mexicoResidenceMap');
     const residenceTooltip = document.getElementById('residenceMapTooltip');
     const residenceSpotlight = document.getElementById('residenceSpotlight');
@@ -1780,7 +1780,8 @@ fetchSheetData('01_Matricula').then(data => {
     const residenceToggleAll = document.getElementById('residenceToggleAll');
     const residenceForeignCard = document.getElementById('residenceForeignCard');
     const residenceTotalSummary = document.getElementById('residenceTotalSummary');
-    const residenceOutsideCount = document.getElementById('residenceOutsideCount');
+    const residenceLocalPct = document.getElementById('residenceLocalPct');
+    const residenceOutsidePct = document.getElementById('residenceOutsidePct');
     const residenceFilterButtons = document.querySelectorAll('#residenceFilter .segment-btn');
 
     let residenceLevelActivo = 'total';
@@ -1850,8 +1851,9 @@ fetchSheetData('01_Matricula').then(data => {
         renderResidenceSpotlight(bucket, residenceSelectedState);
 
         if (residenceRankingList) {
+            residenceRankingList.classList.toggle('is-expanded', residenceShowAllStates);
             if (statesList.length === 0) {
-                setSafeHTML(residenceRankingList, '<div style="font-size:12.5px; color:var(--text-secondary); padding:8px 0;">Sin datos de residencia registrados en este nivel.</div>');
+                setSafeHTML(residenceRankingList, '<div style="font-size:12.5px; color:var(--text-secondary); padding:8px 0;">Sin datos de procedencia registrados en este nivel.</div>');
                 if (residenceToggleAll) residenceToggleAll.hidden = true;
             } else {
                 const visibleStates = residenceShowAllStates ? statesList : statesList.slice(0, 6);
@@ -1897,17 +1899,36 @@ fetchSheetData('01_Matricula').then(data => {
         if (residenceForeignCard) {
             if (foreignList.length > 0) {
                 residenceForeignCard.hidden = false;
+                const usaMapImg = `<img src="assets/img/us.svg" alt="Mapa de Estados Unidos" class="residence-usa-svg" loading="lazy">`;
+                const globeSvg = `<svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true">
+                    <path d="M57.7 193l9.4 16.4c8.3 14.5 21.9 25.2 38 29.8L163 255.7c17.2 4.9 29 20.6 29 38.5l0 39.9c0 11 6.2 21 16 25.9s16 14.9 16 25.9l0 39c0 15.6 14.9 26.9 29.9 22.6c16.1-4.6 28.6-17.5 32.7-33.8l2.8-11.2c4.2-16.9 15.2-31.4 30.3-40l8.1-4.6c15-8.5 24.2-24.5 24.2-41.7l0-8.3c0-12.7-5.1-24.9-14.1-33.9l-3.9-3.9c-9-9-21.2-14.1-33.9-14.1L257 256c-11.1 0-22.1-2.9-31.8-8.4l-34.5-19.7c-4.3-2.5-7.6-6.5-9.2-11.2c-3.2-9.6 1.1-20 10.2-24.5l5.9-3c6.6-3.3 14.3-3.9 21.3-1.5l23.2 7.7c8.2 2.7 17.2-.4 21.9-7.5c4.7-7 4.2-16.3-1.2-22.8l-13.6-16.3c-10-12-9.9-29.5 .3-41.3l15.7-18.3c8.8-10.3 10.2-25 3.5-36.7l-2.4-4.2c-3.5-.2-6.9-.3-10.4-.3C163.1 48 84.4 108.9 57.7 193zM464 256c0-36.8-9.6-71.4-26.4-101.5L412 164.8c-15.7 6.3-23.8 23.8-18.5 39.8l16.9 50.7c3.5 10.4 12 18.3 22.6 20.9l29.1 7.3c1.2-9 1.8-18.2 1.8-27.5zM0 256a256 256 0 1 1 512 0A256 256 0 1 1 0 256z" />
+                </svg>`;
                 const itemsHtml = foreignList.map(f => {
                     const pct = bucket.total > 0 ? ((f.total / bucket.total) * 100).toFixed(1) : '0.0';
-                    return `<div class="residence-foreign-item">
-                        <div>
-                            <strong>${escapeHTML(f.name)}</strong>
-                            <div class="residence-foreign-meta">${f.mas.toLocaleString('es-MX')} H · ${f.fem.toLocaleString('es-MX')} M · ${f.x.toLocaleString('es-MX')} NB</div>
+                    const isUsa = f.key === 'estados unidos' || f.key.includes('estados unidos') || f.key === 'usa' || f.key === 'ee uu';
+                    const metaHtml = `${f.mas.toLocaleString('es-MX')} H · ${f.fem.toLocaleString('es-MX')} M · ${f.x.toLocaleString('es-MX')} NB`;
+                    if (isUsa) {
+                        return `<div class="residence-foreign-card is-usa">
+                            <div class="residence-foreign-visual is-usa-map">${usaMapImg}</div>
+                            <div class="residence-foreign-body">
+                                <span class="residence-foreign-title">${escapeHTML(f.name)}</span>
+                                <strong class="residence-foreign-stat">${f.total.toLocaleString('es-MX')} (${pct}%)</strong>
+                                <div class="residence-foreign-meta">${metaHtml}</div>
+                            </div>
+                        </div>`;
+                    }
+                    return `<div class="residence-foreign-card is-other">
+                        <div class="residence-foreign-visual is-globe-badge">${globeSvg}</div>
+                        <div class="residence-foreign-body">
+                            <div class="residence-foreign-header-row">
+                                <span class="residence-foreign-title">${escapeHTML(f.name)}</span>
+                                <strong class="residence-foreign-stat-inline">${f.total.toLocaleString('es-MX')} (${pct}%)</strong>
+                            </div>
+                            <div class="residence-foreign-meta">${metaHtml}</div>
                         </div>
-                        <strong>${f.total.toLocaleString('es-MX')} (${pct}%)</strong>
                     </div>`;
                 }).join('');
-                setSafeHTML(residenceForeignCard, `<h4>Residencia en el extranjero</h4><div class="residence-foreign-list">${itemsHtml}</div>`);
+                setSafeHTML(residenceForeignCard, itemsHtml);
             } else {
                 residenceForeignCard.hidden = true;
             }
@@ -1915,17 +1936,25 @@ fetchSheetData('01_Matricula').then(data => {
 
         if (residenceTotalSummary) {
             const numEstados = statesList.length;
-            const numPaises = foreignList.length;
-            const partesLugar = [`${numEstados} ${numEstados === 1 ? 'estado' : 'estados'}`];
-            if (numPaises > 0) partesLugar.push(`${numPaises} ${numPaises === 1 ? 'país' : 'países'}`);
-            residenceTotalSummary.innerText = `${bucket.total.toLocaleString('es-MX')} estudiantes en ${partesLugar.join(' y ')}`;
+            const hasForeign = foreignList.length > 0;
+            const partesLugar = [];
+            if (numEstados > 0) partesLugar.push(`${numEstados} ${numEstados === 1 ? 'estado' : 'estados'}`);
+            if (hasForeign) partesLugar.push('el extranjero');
+            const lugarTexto = partesLugar.length > 0 ? partesLugar.join(' y ') : '0 estados';
+            residenceTotalSummary.innerText = `${bucket.total.toLocaleString('es-MX')} estudiantes en ${lugarTexto}`;
         }
 
-        if (residenceOutsideCount) {
-            const agsTotal = bucket.states.agu ? bucket.states.agu.total : 0;
-            const outsideTotal = Math.max(0, bucket.total - agsTotal);
-            const outsidePct = bucket.total > 0 ? ((outsideTotal / bucket.total) * 100).toFixed(1) : '0.0';
-            residenceOutsideCount.innerText = `${outsideTotal.toLocaleString('es-MX')} (${outsidePct}%)`;
+        const agsTotal = bucket.states.agu ? bucket.states.agu.total : 0;
+        const outsideTotal = Math.max(0, bucket.total - agsTotal);
+        const localPct = bucket.total > 0 ? ((agsTotal / bucket.total) * 100).toFixed(1) : '0.0';
+        const outsidePct = bucket.total > 0 ? ((outsideTotal / bucket.total) * 100).toFixed(1) : '0.0';
+
+        if (residenceLocalPct) {
+            residenceLocalPct.innerText = `${localPct}%`;
+        }
+
+        if (residenceOutsidePct) {
+            residenceOutsidePct.innerText = `${outsidePct}%`;
         }
     };
 

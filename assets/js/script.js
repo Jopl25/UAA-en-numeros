@@ -1557,6 +1557,7 @@ fetchSheetData('01_Matricula').then(data => {
     const tfootEdades = tablaEdades ? tablaEdades.querySelector('tfoot') : null;
 
     let grupoModalEdadActivo = 'media';
+    const validEdadGroups = ['media', 'licenciatura', 'especialidades', 'especialidadesMedicas', 'maestria', 'doctorado'];
 
     const obtenerRangosDeLista = (items) => {
         const map = new Map();
@@ -1572,13 +1573,9 @@ fetchSheetData('01_Matricula').then(data => {
 
     const renderTablaEdades = (filtro = '', grupo = grupoModalEdadActivo) => {
         if (!tbodyEdades) return;
-        grupoModalEdadActivo = grupo === 'superior' ? 'superior' : 'media';
+        grupoModalEdadActivo = validEdadGroups.includes(grupo) ? grupo : 'media';
 
-        const baseLista = matriculaPorCarrera.filter(c => (
-            grupoModalEdadActivo === 'media'
-                ? c.nivelOriginal === 'Educación Media'
-                : c.nivelOriginal !== 'Educación Media'
-        ));
+        const baseLista = matriculaPorCarrera.filter(c => nivelToKey[c.nivelOriginal] === grupoModalEdadActivo);
         const rangos = obtenerRangosDeLista(baseLista);
 
         if (theadEdades) {
@@ -1636,8 +1633,8 @@ fetchSheetData('01_Matricula').then(data => {
         let grupoNivel = -1;
         let grupoCentro = -1;
         let grupoCarrera = -1;
-        const expandirNivelPorDefecto = expandirPorDefecto || grupoModalEdadActivo === 'media';
-        const mostrarFilaNivel = grupoModalEdadActivo !== 'media';
+        const expandirNivelPorDefecto = true;
+        const mostrarFilaNivel = false;
 
         const generosFilas = [
             { field: 'mas', label: 'Hombres', cls: 'is-men', dotCls: 'is-men' },
@@ -1840,7 +1837,7 @@ fetchSheetData('01_Matricula').then(data => {
         botonAbrirModalEdades.addEventListener('click', () => {
             const activeAgeBtn = document.querySelector('#ageFilter .segment-btn.active');
             const activeLevel = activeAgeBtn ? activeAgeBtn.getAttribute('data-level') : 'media';
-            const targetGroup = activeLevel === 'media' ? 'media' : 'superior';
+            const targetGroup = validEdadGroups.includes(activeLevel) ? activeLevel : 'media';
             modalEdadFilterButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-group') === targetGroup));
             renderTablaEdades(searchEdadMat ? searchEdadMat.value : '', targetGroup);
         });
@@ -1855,6 +1852,7 @@ fetchSheetData('01_Matricula').then(data => {
     const modalProcedenciaFilterButtons = document.querySelectorAll('#b1-procedencia-modal-filter .segment-btn');
     const modalProcedenciaCountEl = document.getElementById('b1-procedencia-modal-count');
     let grupoModalProcedenciaActivo = 'todos';
+    const validProcedenciaGroups = ['todos', 'media', 'licenciatura', 'especialidades', 'especialidadesMedicas', 'maestria', 'doctorado'];
 
     const obtenerLugaresDeLista = (lista) => {
         const totalsMap = new Map();
@@ -1879,13 +1877,11 @@ fetchSheetData('01_Matricula').then(data => {
 
     const renderTablaProcedencia = (filtro = '', grupo = grupoModalProcedenciaActivo) => {
         if (!tbodyProcedencia) return;
-        grupoModalProcedenciaActivo = ['media', 'superior'].includes(grupo) ? grupo : 'todos';
+        grupoModalProcedenciaActivo = validProcedenciaGroups.includes(grupo) ? grupo : 'todos';
 
-        const baseLista = procedenciaPorCarrera.filter(c => {
-            if (grupoModalProcedenciaActivo === 'media') return c.nivelKey === 'media';
-            if (grupoModalProcedenciaActivo === 'superior') return c.nivelKey !== 'media';
-            return true;
-        });
+        const baseLista = grupoModalProcedenciaActivo === 'todos'
+            ? procedenciaPorCarrera
+            : procedenciaPorCarrera.filter(c => c.nivelKey === grupoModalProcedenciaActivo);
         const lugaresCols = obtenerLugaresDeLista(baseLista);
 
         if (theadProcedencia) {
@@ -1948,8 +1944,8 @@ fetchSheetData('01_Matricula').then(data => {
         let grupoNivel = -1;
         let grupoCentro = -1;
         let grupoCarrera = -1;
-        const expandirNivelPorDefecto = expandirPorDefecto || grupoModalProcedenciaActivo === 'media';
-        const mostrarFilaNivel = grupoModalProcedenciaActivo !== 'media';
+        const expandirNivelPorDefecto = expandirPorDefecto || grupoModalProcedenciaActivo !== 'todos';
+        const mostrarFilaNivel = grupoModalProcedenciaActivo === 'todos';
 
         const generosFilas = [
             { field: 'mas', label: 'Hombres', cls: 'is-men', dotCls: 'is-men' },
@@ -2000,7 +1996,7 @@ fetchSheetData('01_Matricula').then(data => {
         setSafeHTML(tbodyProcedencia, htmlTabla);
 
         if (tfootProcedencia) {
-            const granTotal = sumarLugares(listaMat);
+            const granTotal = sumarLugares(baseLista);
             const htmlTfootGeneros = generosFilas.map((g, gIdx) => {
                 const isLastGender = gIdx === generosFilas.length - 1;
                 const totalGen = granTotal[g.field] || 0;
@@ -2152,7 +2148,7 @@ fetchSheetData('01_Matricula').then(data => {
         botonAbrirModalProcedencia.addEventListener('click', () => {
             const activeResBtn = document.querySelector('#residenceFilter .segment-btn.active');
             const activeLevel = activeResBtn ? activeResBtn.getAttribute('data-level') : 'total';
-            const targetGroup = activeLevel === 'media' ? 'media' : (activeLevel === 'total' ? 'todos' : 'superior');
+            const targetGroup = activeLevel === 'total' ? 'todos' : (validProcedenciaGroups.includes(activeLevel) ? activeLevel : 'todos');
             modalProcedenciaFilterButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-group') === targetGroup));
             renderTablaProcedencia(searchProcedenciaMat ? searchProcedenciaMat.value : '', targetGroup);
         });

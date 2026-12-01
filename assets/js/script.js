@@ -839,6 +839,113 @@ if (document.readyState === 'loading') {
 }
 
 // =========================================================================
+// CONTROL DE VISIBILIDAD DE BLOQUES (pestaña CONTROL)
+// =========================================================================
+const CONTROL_HOJA_MAP = {
+    '01_MATRICULA': 'bloque-01',
+    '02_OFERTA_EDUCATIVA': 'bloque-02',
+    '03_ACREDITACIONES': 'bloque-03',
+    '04_BECAS': 'bloque-04',
+    '05_EGRESADOS': 'bloque-05',
+    '06_PERSONAL_ACADEMICO': 'bloque-06',
+    '07_PROYECTOS_INV': 'bloque-07',
+    '08_PUBLICACIONES': 'bloque-08',
+    '09_PATENTES': 'bloque-09',
+    '10_EDITORIAL': 'bloque-10',
+    '11_INFRAESTRUCTURA': 'bloque-11',
+    '12_DIRECTORIO': 'bloque-12',
+    '13_PERSONAL_ADMINISTRATIVO': 'bloque-13',
+    '14_REPORTES': 'bloque-14',
+    '15_OTROS': 'bloque-16',
+    '16_INCORPORADAS': 'bloque-15',
+    'DUDAS': 'bloque-17',
+    'CHATBOT': 'chatbot-container'
+};
+
+function normalizarTextoControl(valor) {
+    return String(valor || '')
+        .trim()
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+}
+
+function setElementoVisible(el, visible) {
+    if (!el) return;
+    if (visible) {
+        el.style.removeProperty('display');
+        el.removeAttribute('aria-hidden');
+    } else {
+        el.style.display = 'none';
+        el.setAttribute('aria-hidden', 'true');
+    }
+}
+
+function setBloqueVisible(targetId, visible) {
+    const el = document.getElementById(targetId);
+    if (!el) return;
+
+    if (targetId === 'chatbot-container') {
+        setElementoVisible(el, visible);
+        return;
+    }
+
+    // Ocultar o mostrar el divisor anterior, el header del bloque y su sección contigua
+    const prev = el.previousElementSibling;
+    if (prev && prev.classList.contains('block-divider')) {
+        setElementoVisible(prev, visible);
+    }
+
+    setElementoVisible(el, visible);
+
+    const next = el.nextElementSibling;
+    if (next && next.tagName === 'SECTION') {
+        setElementoVisible(next, visible);
+    }
+
+    // Ocultar o mostrar la entrada correspondiente en el menú flotante
+    const navLink = document.querySelector(`#navMenu a[href="#${targetId}"]`);
+    const navItem = navLink ? navLink.closest('.nav-menu-item') : null;
+    setElementoVisible(navItem, visible);
+}
+
+function aplicarControlVisibilidad() {
+    fetchSheetData('CONTROL')
+        .then(data => {
+            if (!Array.isArray(data) || data.length === 0) return;
+
+            for (let i = 0; i < data.length; i++) {
+                const row = data[i];
+                if (!row || row.length < 2) continue;
+
+                const ver = normalizarTextoControl(row[0]);
+                const hoja = normalizarTextoControl(row[1]);
+
+                if (!ver || !hoja) continue;
+                if (ver === 'VER' && hoja === 'HOJA') continue;
+
+                const targetId = CONTROL_HOJA_MAP[hoja];
+                if (!targetId) continue;
+
+                if (ver === 'NO') {
+                    setBloqueVisible(targetId, false);
+                } else if (ver === 'SI') {
+                    setBloqueVisible(targetId, true);
+                }
+            }
+        })
+        .catch(error => {
+            console.warn('No se pudo cargar la hoja CONTROL; se muestran todos los bloques por defecto.', error);
+        });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', aplicarControlVisibilidad);
+} else {
+    aplicarControlVisibilidad();
+}
+
+// =========================================================================
 // AUTOMATIZACIÓN BLOQUE 01: MATRÍCULA
 // =========================================================================
 document.addEventListener('DOMContentLoaded', () => {

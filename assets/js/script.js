@@ -3663,6 +3663,13 @@ fetchSheetData('06_Personal_Academico').then(data => {
     let cuerpos = {};
     let sniiPorCentro = {};
 
+    const normalizarClaveB6 = (txt) => String(txt || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+
     const accumulateGender = (target, ind, mujeres, hombres, noBinario, val) => {
         const indLower = ind.toLowerCase();
         if (indLower === 'mujeres') target.mujeres += val;
@@ -3706,7 +3713,10 @@ fetchSheetData('06_Personal_Academico').then(data => {
             else if (cat === 'Perfil PRODEP') {
                 accumulateGender(prodepGen, ind, mujeres, hombres, noBinario, val);
             }
-            else if (cat === 'Cuerpos Académicos') cuerpos[ind] = val;
+            else if (normalizarClaveB6(cat) === 'cuerpos academicos') {
+                const keyCa = normalizarClaveB6(ind);
+                if (keyCa) cuerpos[keyCa] = val;
+            }
         }
 
         // Tabla derecha: SNII por Centro (Cols K-P: Categoría, Centro, Departamento, Mujer, Hombre, No binario)
@@ -4085,12 +4095,17 @@ fetchSheetData('06_Personal_Academico').then(data => {
     if (textosInterfase['TARJETA 5 PRIMERA LÍNEA']) document.getElementById('b6-t5-tag').innerText = textosInterfase['TARJETA 5 PRIMERA LÍNEA'].h;
     if (textosInterfase['TARJETA 5 SECUNDARIA']) document.getElementById('b6-t5-sec').innerText = textosInterfase['TARJETA 5 SECUNDARIA'].h;
 
-    let consolidados = cuerpos['Consolidados'] || 0;
-    let consolidacion = cuerpos['En Consolidación'] || 0;
-    let formacion = cuerpos['En Formación'] || 0;
+    let consolidados = cuerpos['consolidados'] || 0;
+    let consolidacion = cuerpos['en consolidacion'] || 0;
+    let formacion = cuerpos['en formacion'] || 0;
+    let miembrosAdscritos = cuerpos['miembros adscritos'];
+    if (miembrosAdscritos === undefined) {
+        const keyMiembros = Object.keys(cuerpos).find(k => k.includes('miembro') || k.includes('adscrit'));
+        miembrosAdscritos = keyMiembros ? cuerpos[keyMiembros] : 0;
+    }
     let vigentes = consolidados + consolidacion + formacion;
 
-    document.getElementById('b6-ca-miembros').setAttribute('data-target', cuerpos['Miembros Adscritos'] || 0);
+    document.getElementById('b6-ca-miembros').setAttribute('data-target', miembrosAdscritos);
     document.getElementById('b6-ca-consolidados').setAttribute('data-target', consolidados);
     document.getElementById('b6-ca-consolidacion').setAttribute('data-target', consolidacion);
     document.getElementById('b6-ca-formacion').setAttribute('data-target', formacion);

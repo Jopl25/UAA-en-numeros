@@ -2220,18 +2220,24 @@ fetchSheetData('01_Matricula').then(data => {
         }
 
         if (residenceMap) {
+            let selectedPathEl = null;
             residenceMap.querySelectorAll('.mx-state').forEach(pathEl => {
                 const stId = pathEl.getAttribute('data-state');
                 const stName = pathEl.getAttribute('data-name') || MX_STATES_META[stId] || stId;
                 const stData = bucket.states[stId];
                 const count = stData ? stData.total : 0;
                 const tier = getResidenceTier(count, maxStateCount);
+                const isSelected = stId === residenceSelectedState;
 
                 for (let t = 0; t <= 5; t++) pathEl.classList.remove(`is-tier-${t}`);
                 pathEl.classList.add(`is-tier-${tier}`);
-                pathEl.classList.toggle('is-selected', stId === residenceSelectedState);
+                pathEl.classList.toggle('is-selected', isSelected);
                 pathEl.setAttribute('aria-label', `${stName}: ${count.toLocaleString('es-MX')} estudiantes`);
+                if (isSelected) selectedPathEl = pathEl;
             });
+            if (selectedPathEl && residenceMap.lastElementChild !== selectedPathEl) {
+                residenceMap.appendChild(selectedPathEl);
+            }
         }
 
         renderResidenceSpotlight(bucket, residenceSelectedState);

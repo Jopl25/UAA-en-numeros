@@ -74,6 +74,7 @@ html {
 /* Scrollbars internos para contenedores con desplazamiento */
 .nav-glass-menu,
 .directory-list.scrollable,
+.residence-ranking-list.is-expanded,
 .modal-body,
 .table-responsive,
 .snii-chart,
@@ -89,6 +90,7 @@ body.modal-open {
 
 .nav-glass-menu::-webkit-scrollbar,
 .directory-list.scrollable::-webkit-scrollbar,
+.residence-ranking-list.is-expanded::-webkit-scrollbar,
 .modal-body::-webkit-scrollbar,
 .table-responsive::-webkit-scrollbar {
     width: 6px;
@@ -97,6 +99,7 @@ body.modal-open {
 
 .nav-glass-menu::-webkit-scrollbar-track,
 .directory-list.scrollable::-webkit-scrollbar-track,
+.residence-ranking-list.is-expanded::-webkit-scrollbar-track,
 .modal-body::-webkit-scrollbar-track,
 .table-responsive::-webkit-scrollbar-track {
     background: transparent;
@@ -104,6 +107,7 @@ body.modal-open {
 
 .nav-glass-menu::-webkit-scrollbar-thumb,
 .directory-list.scrollable::-webkit-scrollbar-thumb,
+.residence-ranking-list.is-expanded::-webkit-scrollbar-thumb,
 .modal-body::-webkit-scrollbar-thumb,
 .table-responsive::-webkit-scrollbar-thumb {
     background: rgba(22, 48, 114, 0.2);
@@ -112,6 +116,7 @@ body.modal-open {
 
 .nav-glass-menu::-webkit-scrollbar-thumb:hover,
 .directory-list.scrollable::-webkit-scrollbar-thumb:hover,
+.residence-ranking-list.is-expanded::-webkit-scrollbar-thumb:hover,
 .modal-body::-webkit-scrollbar-thumb:hover,
 .table-responsive::-webkit-scrollbar-thumb:hover {
     background: var(--uaa-teal);
@@ -2150,7 +2155,7 @@ body::before {
     }
 }
 
-/* ==================== LUGAR DE RESIDENCIA (BLOQUE 01) ==================== */
+/* ==================== LUGAR DE PROCEDENCIA (BLOQUE 01) ==================== */
 .card-residence-map {
     grid-column: span 12;
     display: flex;
@@ -2162,15 +2167,23 @@ body::before {
     display: grid;
     grid-template-columns: minmax(0, 1.45fr) minmax(270px, 1fr);
     gap: clamp(16px, 2.2vw, 28px);
-    align-items: start;
+    align-items: stretch;
     position: relative;
     z-index: 1;
+}
+
+.residence-left-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
 }
 
 .residence-map-panel {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    flex: 1;
     background: rgba(255, 255, 255, 0.55);
     border: 1px solid rgba(22, 48, 114, 0.08);
     border-radius: 18px;
@@ -2277,7 +2290,8 @@ body::before {
 .residence-side-panel {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
+    height: 100%;
 }
 
 .residence-spotlight {
@@ -2349,15 +2363,15 @@ body::before {
     gap: 5px;
 }
 
-.residence-ranking-card,
-.residence-foreign-card {
+.residence-ranking-card {
     background: rgba(255, 255, 255, 0.6);
     border: 1px solid rgba(22, 48, 114, 0.08);
     border-radius: 16px;
     padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+    flex: 1;
 }
 
 .residence-ranking-header {
@@ -2367,8 +2381,7 @@ body::before {
     gap: 8px;
 }
 
-.residence-ranking-header h4,
-.residence-foreign-card h4 {
+.residence-ranking-header h4 {
     margin: 0;
     font-size: 13px;
     font-weight: 700;
@@ -2394,20 +2407,26 @@ body::before {
 .residence-ranking-list {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    max-height: 270px;
+    gap: 9px;
+    flex: 1;
+    justify-content: space-between;
+}
+
+.residence-ranking-list.is-expanded {
+    max-height: 360px;
     overflow-y: auto;
     padding-right: 4px;
+    justify-content: flex-start;
 }
 
 .residence-rank-item {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 7px 10px;
+    gap: 6px;
+    padding: 9px 12px;
     border-radius: 10px;
-    border: 1px solid transparent;
-    background: rgba(244, 245, 248, 0.65);
+    border: 1px solid rgba(22, 48, 114, 0.06);
+    background: rgba(255, 255, 255, 0.72);
     cursor: pointer;
     text-align: left;
     font: inherit;
@@ -2416,8 +2435,8 @@ body::before {
 
 .residence-rank-item:hover,
 .residence-rank-item.is-selected {
-    background: rgba(46, 139, 147, 0.1);
-    border-color: rgba(46, 139, 147, 0.35);
+    background: rgba(21, 96, 130, 0.08);
+    border-color: rgba(21, 96, 130, 0.45);
 }
 
 .residence-rank-row {
@@ -2455,32 +2474,187 @@ body::before {
     background: linear-gradient(90deg, var(--uaa-teal), var(--uaa-navy));
 }
 
-.residence-foreign-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+.residence-foreign-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
 }
 
-.residence-foreign-item {
+.residence-foreign-row[hidden] {
+    display: none;
+}
+
+.residence-foreign-card {
+    background: rgba(255, 255, 255, 0.68);
+    border: 1px solid rgba(22, 48, 114, 0.08);
+    border-radius: 16px;
+    padding: 14px 16px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 12.5px;
-    padding: 6px 10px;
-    border-radius: 10px;
-    background: rgba(200, 168, 107, 0.12);
-    border: 1px solid rgba(200, 168, 107, 0.28);
+    gap: 14px;
+    min-width: 0;
+}
+
+.residence-foreign-visual {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.residence-foreign-visual.is-usa-map {
+    width: 96px;
+}
+
+.residence-usa-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    object-fit: contain;
+}
+
+.residence-foreign-visual.is-globe-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--track-bg);
     color: var(--uaa-navy);
 }
 
+.residence-foreign-body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.residence-foreign-header-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.residence-foreign-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--uaa-navy);
+}
+
+.residence-foreign-stat {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--uaa-navy);
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.residence-foreign-stat-inline {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--uaa-navy);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
 .residence-foreign-meta {
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.residence-key-points {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.residence-key-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 15px 18px;
+    border-radius: 16px;
+    border: 1px solid rgba(22, 48, 114, 0.1);
+}
+
+.residence-key-card.is-local {
+    background: linear-gradient(135deg, rgba(22, 48, 114, 0.06), rgba(21, 96, 130, 0.08));
+    border-color: rgba(21, 96, 130, 0.22);
+    border-left: 4px solid var(--uaa-navy);
+}
+
+.residence-key-card.is-foreign {
+    background: linear-gradient(135deg, rgba(212, 177, 52, 0.1), rgba(21, 96, 130, 0.05));
+    border-color: rgba(212, 177, 52, 0.38);
+    border-left: 4px solid var(--uaa-gold);
+}
+
+.residence-key-stat {
+    font-family: var(--font-display);
+    font-size: clamp(26px, 2.6vw, 34px);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--uaa-navy);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.residence-key-card.is-foreign .residence-key-stat {
+    color: var(--uaa-teal);
+}
+
+.residence-key-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.residence-key-label {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--uaa-teal);
+}
+
+.residence-key-card.is-foreign .residence-key-label {
+    color: #8f6f12;
+}
+
+.residence-key-text {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text-primary);
+}
+
+.residence-meta-footer {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+@media (max-width: 720px) {
+    .residence-key-points {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media (max-width: 960px) {
     .residence-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .residence-foreign-row {
         grid-template-columns: 1fr;
     }
 }

@@ -6,4 +6,7 @@
 ehthumbs.db
 Thumbs.db
 comparacion/
+*.doc
+*.docx
+~$*.doc*
 
